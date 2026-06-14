@@ -5,6 +5,7 @@ import type { CheckModule } from './define'
 import { createFileCheck, defineCheckModule } from './define'
 
 const SHARED_WORKFLOW = 'SylphxAI/.github/.github/workflows/release.yml'
+const CHANGESETS_ACTION = 'changesets/action'
 
 const defaultCiWorkflow = `name: CI
 
@@ -81,10 +82,41 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
 jobs:
   release:
-    uses: SylphxAI/.github/.github/workflows/release.yml@main
-    secrets: inherit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build package
+        run: bun run build
+
+      - name: Create release PR or publish
+        uses: changesets/action@v1
+        with:
+          version: bun changeset version
+          publish: bun run release
+          title: 'chore(release): version packages'
+          commit: 'chore(release): version packages'
+          createGithubReleases: true
+          commitMode: github-api
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: \${{ secrets.NPM_TOKEN }}
 `
 
 export const ciModule: CheckModule = defineCheckModule(
@@ -130,6 +162,14 @@ export const ciModule: CheckModule = defineCheckModule(
 				const content = readFile(releasePath) || readFile(releaseYamlPath) || ''
 				const usesSharedWorkflow = content.includes(SHARED_WORKFLOW)
 				const usesSecretsInherit = content.includes('secrets: inherit')
+				const usesChangesetsWorkflow = content.includes(CHANGESETS_ACTION)
+
+				if (usesChangesetsWorkflow) {
+					return {
+						passed: true,
+						message: 'Using Changesets release workflow',
+					}
+				}
 
 				// Collect ALL issues (not just the first one)
 				const missing: string[] = []
@@ -141,7 +181,7 @@ export const ciModule: CheckModule = defineCheckModule(
 						passed: false,
 						message: `Release workflow missing: ${missing.join(', ')}`,
 						hint: !usesSharedWorkflow
-							? `Use: uses: ${SHARED_WORKFLOW}@main`
+							? `Use Changesets action or shared workflow: ${SHARED_WORKFLOW}@main`
 							: 'Add: secrets: inherit',
 						fix: async () => {
 							writeFileSync(releasePath, defaultReleaseWorkflow, 'utf-8')

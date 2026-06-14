@@ -339,9 +339,8 @@ pre-commit:
 | `release/no-manual-version` | Don't manually edit version | ❌ |
 | `release/no-release-commit` | No "release" in recent commits | ❌ |
 | `release/no-direct-publish` | No npm publish in scripts | ❌ |
-| `release/bump-dep` | bump installed | ✅ |
-| `release/no-changesets` | No .changeset directory | ✅ |
-| `release/no-changesets-dep` | No changesets dependency | ✅ |
+| `release/bump-dep` | Release workflow dependency installed | ✅ |
+| `release/changesets-config` | Changesets config exists when used | ✅ |
 
 ### Hooks
 | Check | Description | Fixable |

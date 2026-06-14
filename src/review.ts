@@ -810,11 +810,13 @@ export function formatReviewChecklist(): string {
 	lines.push('')
 	lines.push(pc.cyan('Parallel Deep Review → Final Gate → Implement → Iterate'))
 	lines.push('')
-	lines.push('  1. ' + pc.bold('Delegate to workers') + ' — each section reviewed in parallel, deep analysis')
-	lines.push('  2. ' + pc.bold('Final gate') + ' — synthesize findings, prioritize by impact')
-	lines.push('  3. ' + pc.bold('Decide actions') + ' — what needs fixing, what is acceptable')
-	lines.push('  4. ' + pc.bold('Delegate implementation') + ' — workers fix issues in parallel')
-	lines.push('  5. ' + pc.bold('Iterate') + ' — re-review until satisfied')
+	lines.push(
+		`  1. ${pc.bold('Delegate to workers')} — each section reviewed in parallel, deep analysis`
+	)
+	lines.push(`  2. ${pc.bold('Final gate')} — synthesize findings, prioritize by impact`)
+	lines.push(`  3. ${pc.bold('Decide actions')} — what needs fixing, what is acceptable`)
+	lines.push(`  4. ${pc.bold('Delegate implementation')} — workers fix issues in parallel`)
+	lines.push(`  5. ${pc.bold('Iterate')} — re-review until satisfied`)
 	lines.push('')
 	lines.push(pc.dim('Each worker should think deeply, not just check boxes.'))
 	lines.push(pc.dim('Go beyond the list — your knowledge may find issues not listed here.'))

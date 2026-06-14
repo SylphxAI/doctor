@@ -4,19 +4,40 @@ import { defineCheckModule } from './define'
 
 /**
  * Check if commit message matches release pattern
- * Aligned with @sylphx/bump action detection
+ * Aligned with release automation commit patterns.
  */
 function isReleaseCommit(msg: string): boolean {
 	return msg.includes('chore(release):')
 }
 
 /**
- * Check if on bump/release branch (used by @sylphx/bump pr command)
+ * Check if on an automated release branch.
  */
 async function isReleaseBranch(cwd: string): Promise<boolean> {
 	const { exec } = await import('../utils/exec')
 	const result = await exec('git', ['branch', '--show-current'], cwd)
-	return result.stdout.trim() === 'bump/release'
+	const branch = result.stdout.trim()
+	return branch === 'bump/release' || branch.startsWith('changeset-release/')
+}
+
+function getReleaseWorkflowKind(content: string): 'bump' | 'changesets' | 'custom' {
+	if (
+		content.includes('changesets/action') ||
+		content.includes('changeset publish') ||
+		content.includes('changeset version')
+	) {
+		return 'changesets'
+	}
+
+	if (
+		content.includes('SylphxAI/.github') ||
+		content.includes('@sylphx/bump') ||
+		content.includes('sylphx/bump')
+	) {
+		return 'bump'
+	}
+
+	return 'custom'
 }
 
 export const releaseModule: CheckModule = defineCheckModule(
@@ -36,7 +57,7 @@ export const releaseModule: CheckModule = defineCheckModule(
 				if (isCI() || (await isReleaseBranch(ctx.cwd))) {
 					return {
 						passed: true,
-						message: 'Version change allowed (CI or bump/release branch)',
+						message: 'Version change allowed (CI or automated release branch)',
 					}
 				}
 
@@ -115,7 +136,7 @@ export const releaseModule: CheckModule = defineCheckModule(
 						if (isCI() || (await isReleaseBranch(ctx.cwd))) {
 							return {
 								passed: true,
-								message: 'Release commit allowed (CI or bump/release branch)',
+								message: 'Release commit allowed (CI or automated release branch)',
 							}
 						}
 
@@ -146,7 +167,7 @@ export const releaseModule: CheckModule = defineCheckModule(
 					if (isCI() || (await isReleaseBranch(ctx.cwd))) {
 						return {
 							passed: true,
-							message: 'Release commit allowed (CI or bump/release branch)',
+							message: 'Release commit allowed (CI or automated release branch)',
 						}
 					}
 
@@ -238,7 +259,7 @@ export const releaseModule: CheckModule = defineCheckModule(
 
 		{
 			name: 'release/bump-dep',
-			description: 'Check if @sylphx/bump is in devDependencies when using release workflow',
+			description: 'Check selected release workflow has its local dependency installed',
 			fixable: true,
 			async check(ctx) {
 				const { join } = await import('node:path')
@@ -255,23 +276,45 @@ export const releaseModule: CheckModule = defineCheckModule(
 				}
 
 				const content = readFile(releaseWorkflowPath) || readFile(releaseWorkflowYamlPath) || ''
-				const usesSharedWorkflow =
-					content.includes('SylphxAI/.github') ||
-					content.includes('@sylphx/bump') ||
-					content.includes('sylphx/bump')
+				const workflowKind = getReleaseWorkflowKind(content)
 
-				if (!usesSharedWorkflow) {
+				if (workflowKind === 'custom') {
 					return {
 						passed: true,
-						message: 'Not using @sylphx/bump workflow (skipped)',
+						message: 'Custom release workflow (skipped)',
 						skipped: true,
 					}
 				}
 
 				// Read fresh from disk to handle post-fix verification
 				const packageJson = readPackageJson(ctx.cwd)
-				const devDeps = packageJson?.devDependencies ?? {}
-				const hasBump = '@sylphx/bump' in devDeps
+				const deps = {
+					...(packageJson?.dependencies ?? {}),
+					...(packageJson?.devDependencies ?? {}),
+				}
+
+				if (workflowKind === 'changesets') {
+					const hasChangesets = '@changesets/cli' in deps
+
+					return {
+						passed: hasChangesets,
+						message: hasChangesets
+							? '@changesets/cli in dependencies'
+							: '@changesets/cli missing from dependencies',
+						hint: hasChangesets
+							? undefined
+							: 'Required for local versioning and publish. Run: bun add -D @changesets/cli @changesets/changelog-github',
+						fix: async () => {
+							await exec(
+								'bun',
+								['add', '-D', '@changesets/cli', '@changesets/changelog-github'],
+								ctx.cwd
+							)
+						},
+					}
+				}
+
+				const hasBump = '@sylphx/bump' in deps
 
 				return {
 					passed: hasBump,
@@ -289,65 +332,58 @@ export const releaseModule: CheckModule = defineCheckModule(
 		},
 
 		{
-			name: 'release/no-changesets',
-			description: 'Check that .changeset folder does not exist (use @sylphx/bump)',
+			name: 'release/changesets-config',
+			description: 'Check that Changesets projects include .changeset/config.json',
 			fixable: true,
 			async check(ctx) {
 				const { join } = await import('node:path')
-				const { rmSync } = await import('node:fs')
-				const { directoryExists } = await import('../utils/fs')
+				const { mkdirSync, writeFileSync } = await import('node:fs')
+				const { fileExists, readFile } = await import('../utils/fs')
 
-				const changesetPath = join(ctx.cwd, '.changeset')
-				const exists = await directoryExists(changesetPath)
+				const releaseWorkflowPath = join(ctx.cwd, '.github', 'workflows', 'release.yml')
+				const releaseWorkflowYamlPath = join(ctx.cwd, '.github', 'workflows', 'release.yaml')
+				const content = readFile(releaseWorkflowPath) || readFile(releaseWorkflowYamlPath) || ''
+				const workflowKind = getReleaseWorkflowKind(content)
 
-				return {
-					passed: !exists,
-					message: exists
-						? 'Found .changeset folder - use @sylphx/bump instead'
-						: 'No .changeset folder (good)',
-					hint: exists ? 'Remove: rm -rf .changeset' : undefined,
-					fix: async () => {
-						rmSync(changesetPath, { recursive: true, force: true })
-					},
-				}
-			},
-		},
-
-		{
-			name: 'release/no-changesets-dep',
-			description: 'Check that @changesets packages are not installed (use @sylphx/bump)',
-			fixable: true,
-			async check(ctx) {
-				const { readPackageJson } = await import('../utils/fs')
-				const { exec } = await import('../utils/exec')
-
-				// Read fresh from disk to handle post-fix verification
-				const pkg = readPackageJson(ctx.cwd)
-				if (!pkg) {
-					return { passed: true, message: 'No package.json', skipped: true }
-				}
-
-				const allDeps = {
-					...((pkg.dependencies as Record<string, string>) ?? {}),
-					...((pkg.devDependencies as Record<string, string>) ?? {}),
-				}
-
-				const changesetsDeps = ['@changesets/cli', '@changesets/changelog-github']
-				const found = changesetsDeps.filter((dep) => dep in allDeps)
-
-				if (found.length === 0) {
+				if (workflowKind !== 'changesets') {
 					return {
 						passed: true,
-						message: 'No @changesets packages (good)',
+						message: 'Not using Changesets release workflow (skipped)',
+						skipped: true,
 					}
 				}
 
+				const changesetPath = join(ctx.cwd, '.changeset')
+				const configPath = join(changesetPath, 'config.json')
+				const exists = fileExists(configPath)
+
 				return {
-					passed: false,
-					message: `Found @changesets packages: ${found.join(', ')}`,
-					hint: `Remove: bun remove ${found.join(' ')}`,
+					passed: exists,
+					message: exists
+						? 'Changesets config exists'
+						: 'Missing .changeset/config.json for Changesets release workflow',
+					hint: exists ? undefined : 'Run: bun changeset init',
 					fix: async () => {
-						await exec('bun', ['remove', ...found], ctx.cwd)
+						mkdirSync(changesetPath, { recursive: true })
+						writeFileSync(
+							configPath,
+							`${JSON.stringify(
+								{
+									$schema: 'https://unpkg.com/@changesets/config@3.1.1/schema.json',
+									changelog: ['@changesets/changelog-github', { repo: 'SylphxAI/your-repo' }],
+									commit: false,
+									fixed: [],
+									linked: [],
+									access: 'public',
+									baseBranch: 'main',
+									updateInternalDependencies: 'patch',
+									ignore: [],
+								},
+								null,
+								2
+							)}\n`,
+							'utf-8'
+						)
 					},
 				}
 			},

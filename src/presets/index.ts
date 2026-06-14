@@ -115,8 +115,7 @@ const basePreset: PresetConfig = {
 	'release/no-release-commit': 'error',
 	'release/no-direct-publish': 'error',
 	'release/bump-dep': 'warn',
-	'release/no-changesets': 'error',
-	'release/no-changesets-dep': 'error',
+	'release/changesets-config': 'error',
 
 	// Branding (Sylphx ecosystem consistency)
 	'branding/header': 'warn',
