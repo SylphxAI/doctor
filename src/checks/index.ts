@@ -8,6 +8,7 @@ import { dbModule } from './db'
 import type { CheckModule } from './define'
 import { depsModule } from './deps'
 import { docsModule } from './docs'
+import { doctrineModule } from './doctrine'
 import { filesModule } from './files'
 import { formatModule } from './format'
 import { githubModule } from './github'
@@ -33,6 +34,7 @@ export const checkModules: CheckModule[] = [
 	buildModule,
 	runtimeModule,
 	docsModule,
+	doctrineModule,
 	hooksModule,
 	githubModule,
 	monorepoModule,
@@ -87,6 +89,7 @@ export {
 	buildModule,
 	runtimeModule,
 	docsModule,
+	doctrineModule,
 	hooksModule,
 	githubModule,
 	monorepoModule,

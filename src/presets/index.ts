@@ -79,6 +79,10 @@ const basePreset: PresetConfig = {
 	'docs/vitepress': 'off',
 	'docs/vercel-config': 'off',
 
+	// Doctrine conformance — warn across all presets for now; escalate to
+	// 'error' in stable once every repo carries the pointer line.
+	'doctrine/pointer': 'warn',
+
 	// CI/CD
 	'ci/has-workflow': 'warn',
 	'ci/publish-workflow': 'off',
