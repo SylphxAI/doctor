@@ -248,7 +248,9 @@ export const formatModule: CheckModule = defineCheckModule(
 			description: 'Run TypeScript type checking',
 			fixable: false,
 			hooks: ['precommit'],
-			// TODO: unsure if commit or push stage is best for typecheck
+			// Keep typecheck in the fast local pre-commit contract: src/types.ts documents
+			// precommit as format/typecheck/lint, while heavier test/validation work
+			// belongs in pre-push and CI.
 			async check(ctx) {
 				const { join } = await import('node:path')
 				const { fileExists } = await import('../utils/fs')
